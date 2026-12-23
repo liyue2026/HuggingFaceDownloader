@@ -5,18 +5,41 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      target_tag:
+        description: "Existing tag to publish or backfill (e.g. v1.0.1)"
+        required: false
+        default: ""
+        type: string
+      only_macos:
+        description: "Skip Windows build and only build/backfill macOS"
+        required: false
+        default: false
+        type: boolean
+      macos_runner:
+        description: "GitHub-hosted macOS runner pool"
+        required: false
+        default: "macos-15"
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+          - macos-15-intel
 
 permissions:
   contents: write
 
 jobs:
   build-windows:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.only_macos) }}
     runs-on: windows-latest
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_tag || github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -42,13 +65,15 @@ jobs:
           Compress-Archive -Path "dist\HuggingFaceDownloader" -DestinationPath "release_out\HuggingFaceDownloader-Windows-x64-Portable.zip" -Force
       - name: Build Windows Setup EXE (Inno Setup)
         shell: pwsh
+        env:
+          TARGET_TAG: ${{ inputs.target_tag || github.ref_name }}
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y
           }
-          $tag = $env:GITHUB_REF_NAME
-          $ver = if ($tag -match '^v?(\d+\.\d+\.\d+)') { $Matches[1] } else { "1.0.0" }
+          $tag = $env:TARGET_TAG
+          $ver = if ($tag -match '^v?(\d+\.\d+\.\d+)') { $Matches[1] } else { "1.0.1" }
           & $iscc "/DAppVersion=$ver" "scripts\installer.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item "dist\HuggingFaceDownloader-Windows-x64-Setup.exe" "release_out\HuggingFaceDownloader-Windows-x64-Setup.exe"
@@ -58,12 +83,14 @@ jobs:
           path: release_out/*
 
   build-macos:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_tag || github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -75,19 +102,23 @@ jobs:
       - name: Run offline tests
         run: python -m pytest tests/ -m "not live" -q
       - name: Build macOS .app bundle
+        env:
+          TARGET_TAG: ${{ inputs.target_tag || github.ref_name }}
         run: |
-          VER="${GITHUB_REF_NAME#v}"
+          VER="${TARGET_TAG#v}"
           if [[ ! "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then VER="1.0.1"; fi
           APP_VERSION="$VER" python -m PyInstaller --noconfirm --clean scripts/hf_downloader.spec
       - name: Smoke-test packaged .app
         run: ./dist/HuggingFaceDownloader.app/Contents/MacOS/HuggingFaceDownloader --self-check --settings-file "$RUNNER_TEMP/mac_pkg_settings.json"
       - name: Package macOS ZIP and DMG
         run: |
+          ARCH="$(uname -m)"
+          if [ "$ARCH" = "x86_64" ]; then PKG_ARCH="x64"; else PKG_ARCH="arm64"; fi
           mkdir -p release_out dmg_stage
-          ditto -c -k --sequesterRsrc --keepParent "dist/HuggingFaceDownloader.app" "release_out/HuggingFaceDownloader-macOS-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "dist/HuggingFaceDownloader.app" "release_out/HuggingFaceDownloader-macOS-${PKG_ARCH}.zip"
           cp -R "dist/HuggingFaceDownloader.app" dmg_stage/
           ln -s /Applications dmg_stage/Applications
-          hdiutil create -volname "Hugging Face Downloader" -srcfolder dmg_stage -ov -format UDZO "release_out/HuggingFaceDownloader-macOS-arm64.dmg"
+          hdiutil create -volname "Hugging Face Downloader" -srcfolder dmg_stage -ov -format UDZO "release_out/HuggingFaceDownloader-macOS-${PKG_ARCH}.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-artifacts
@@ -95,19 +126,55 @@ jobs:
 
   publish-release:
     needs: [build-windows, build-macos]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ always() && (startsWith(github.ref, 'refs/tags/v') || inputs.target_tag != '') && (needs.build-windows.result == 'success' || needs.build-macos.result == 'success') }}
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.target_tag || github.ref_name }}
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download Windows artifacts
+        if: needs.build-windows.result == 'success'
+        uses: actions/download-artifact@v4
         with:
-          path: artifacts
-      - name: Collect release files and SHA-256 checksums
+          name: windows-artifacts
+          path: artifacts/windows
+      - name: Download macOS artifacts
+        if: needs.build-macos.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-artifacts
+          path: artifacts/macos
+      - name: Collect release files, merge SHA-256 checksums, and publish
+        shell: bash
         run: |
-          mkdir -p dist_release
+          set -euo pipefail
+          mkdir -p dist_release prev_meta
           find artifacts -type f -exec mv {} dist_release/ \;
-          (cd dist_release && sha256sum * > SHA256SUMS.txt)
           ls -lh dist_release
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: dist_release/*
-          generate_release_notes: true
+
+          TAG="$RELEASE_TAG"
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — merging checksums and uploading assets..."
+            gh release download "$TAG" --repo "${{ github.repository }}" -p "SHA256SUMS.txt" -D prev_meta || true
+            (cd dist_release && sha256sum * > ../new_sums.txt)
+            python3 - <<'PY'
+          from pathlib import Path
+
+          merged = {}
+          for src in (Path("prev_meta/SHA256SUMS.txt"), Path("new_sums.txt")):
+              if src.is_file():
+                  for line in src.read_text(encoding="utf-8").splitlines():
+                      parts = line.strip().split(None, 1)
+                      if len(parts) == 2 and parts[1].strip() != "SHA256SUMS.txt":
+                          merged[parts[1].strip()] = parts[0].strip()
+          out = Path("dist_release/SHA256SUMS.txt")
+          out.write_text("\n".join(f"{merged[k]}  {k}" for k in sorted(merged)) + "\n", encoding="utf-8", newline="\n")
+          print("Merged SHA256SUMS.txt:")
+          print(out.read_text(encoding="utf-8"))
+          PY
+            gh release upload "$TAG" dist_release/* --repo "${{ github.repository }}" --clobber
+          else
+            echo "Creating new release $TAG..."
+            (cd dist_release && sha256sum * > SHA256SUMS.txt)
+            gh release create "$TAG" dist_release/* --repo "${{ github.repository }}" --title "$TAG" --generate-notes
+          fi
