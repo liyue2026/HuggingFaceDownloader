@@ -1,0 +1,21 @@
+# Runtime data, user settings, and local logs (never commit tokens or configs)
+data/
+logs/
+work/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Build & packaging outputs
+build/
+dist/
+
+# Temporary test folders
+.tmp*/
+tmp*/

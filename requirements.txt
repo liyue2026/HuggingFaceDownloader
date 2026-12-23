@@ -1,0 +1,12 @@
+# Runtime dependencies
+PySide6>=6.6.0
+# 2.x switched its HTTP stack to httpx2; the app's proxy client and error diagnosis are built on httpx (1.x)
+huggingface_hub>=1.20.0,<2
+hf_xet>=1.0.0
+httpx[socks]>=0.27.0
+socksio>=1.0.0
+tqdm>=4.64.0
+
+# Optional: tests and building the standalone EXE
+# pytest>=8.0.0
+# pyinstaller>=6.0.0

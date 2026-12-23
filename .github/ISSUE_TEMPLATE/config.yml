@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/liyue2026/HuggingFaceDownloader/security/advisories/new
+    about: Report token leaks or security vulnerabilities privately instead of opening a public issue.

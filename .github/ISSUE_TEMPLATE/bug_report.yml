@@ -1,0 +1,75 @@
+name: Bug Report
+description: Report a problem or unexpected behavior in HuggingFaceDownloader
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Click **Copy log** at the bottom of the app window to grab masked diagnostics (tokens are automatically sanitized).
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows 11 (x64)
+        - Windows 10 (x64)
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: Installation Method
+      options:
+        - Windows Setup Installer (.exe)
+        - Windows Portable ZIP
+        - macOS DMG / .app
+        - Running from Source (Python)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: route
+    attributes:
+      label: Download Route Used
+      options:
+        - Auto
+        - Official (huggingface.co)
+        - China mainland mirror (hf-mirror.com)
+        - Custom
+    validations:
+      required: true
+
+  - type: input
+    id: repo_url
+    attributes:
+      label: Repository or Author URL Pasted
+      description: The link, owner/repo, or author URL you pasted into the app
+      placeholder: "e.g. bartowski/Qwen2.5-7B-Instruct-GGUF"
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Tell us what you clicked or configured before the problem appeared
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Masked Log Excerpt (Optional)
+      description: Use the app's Copy log button so access tokens stay masked. Never paste plaintext hf_ tokens!
+      render: text
