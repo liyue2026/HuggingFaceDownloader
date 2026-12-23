@@ -2,6 +2,7 @@
 """PyInstaller 打包配置：生成 Windows 独立目录版 EXE 或 macOS .app 应用包（均支持 --worker-mode 下载子进程）。"""
 
 from pathlib import Path
+import os
 import sys
 from PyInstaller.utils.hooks import collect_all, collect_dynamic_libs, copy_metadata
 
@@ -88,7 +89,7 @@ if sys.platform == "darwin":
         bundle_identifier="io.github.hfdownloader",
         info_plist={
             "CFBundleDisplayName": "Hugging Face Downloader",
-            "CFBundleShortVersionString": "1.0.0",
+            "CFBundleShortVersionString": os.environ.get("APP_VERSION", "1.0.1"),
             "NSHighResolutionCapable": True,
         },
     )

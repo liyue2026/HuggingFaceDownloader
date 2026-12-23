@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-23
+
+### Changed
+- **Crisper, Halo-Free Brand & IP Artwork:** Replaced the app icon (`app_icon.png`, `assets/icon.png`, `assets/icon.ico`) with a borderless cutout version (removing the white die-cut sticker rim), and upgraded both welcome-screen mascots (`mascot_home.png`, `mascot_batch.png`) with natural color-decontaminated edges and cleaned enclosed hair gaps.
+- **README Hero Banner & Screenshot Refresh:** Fixed alpha compositing in the GitHub hero banner (`assets/hero-banner.png`) so the mascot circle renders as a soft translucent backdrop instead of a transparent cutout hole on GitHub Light/Dark themes, and refreshed all 6 localized tutorial screenshots.
+- **macOS Bundle Version Sync:** Wired `APP_VERSION` from the release tag into `scripts/hf_downloader.spec` for `CFBundleShortVersionString`.
+
 ### Added
 - Community documentation and governance templates (`CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, GitHub Issue Forms, and Pull Request template).
 - GitHub Actions CI status and latest release badges in the English and Simplified Chinese READMEs.
